@@ -1,0 +1,585 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Fashion MNIST Classifier</title>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.17.0/dist/tf.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Syne:wght@400;600;800&display=swap');
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0d0d0d;
+    --surface: #161616;
+    --surface2: #1f1f1f;
+    --border: rgba(255,255,255,0.08);
+    --border-hi: rgba(255,255,255,0.18);
+    --text: #f0ede8;
+    --text-muted: rgba(240,237,232,0.45);
+    --accent: #c8ff3e;
+    --accent-dim: rgba(200,255,62,0.12);
+    --danger: #ff5252;
+    --radius: 12px;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Syne', sans-serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 48px 24px;
+  }
+
+  header { text-align: center; margin-bottom: 48px; max-width: 580px; }
+
+  .eyebrow {
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 12px;
+  }
+
+  h1 {
+    font-size: clamp(2rem, 5vw, 3.2rem);
+    font-weight: 800;
+    line-height: 1.05;
+    letter-spacing: -0.03em;
+    margin-bottom: 14px;
+  }
+  h1 span { color: var(--accent); }
+
+  .subtitle { font-size: 15px; color: var(--text-muted); line-height: 1.6; }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 28px;
+    width: 100%;
+    max-width: 580px;
+    margin-bottom: 20px;
+  }
+
+  .card-title {
+    font-family: 'DM Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    margin-bottom: 16px;
+  }
+
+  .status-bar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-family: 'DM Mono', monospace;
+    font-size: 13px;
+  }
+
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text-muted); flex-shrink: 0; }
+  .dot.loading { background: #ffd600; animation: pulse 1s ease-in-out infinite; }
+  .dot.ready   { background: var(--accent); }
+  .dot.error   { background: var(--danger); }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.3} }
+
+  .error-msg {
+    font-size: 12px;
+    color: var(--danger);
+    font-family: 'DM Mono', monospace;
+    background: rgba(255,82,82,0.08);
+    border: 1px solid rgba(255,82,82,0.2);
+    border-radius: 8px;
+    padding: 10px 14px;
+    margin-top: 12px;
+    display: none;
+    line-height: 1.5;
+    white-space: pre-wrap;
+  }
+
+  button {
+    background: var(--accent);
+    color: #0d0d0d;
+    border: none;
+    border-radius: 8px;
+    padding: 10px 18px;
+    font-family: 'Syne', sans-serif;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: opacity 0.15s, transform 0.1s;
+    white-space: nowrap;
+  }
+  button:hover { opacity: 0.88; }
+  button:active { transform: scale(0.97); }
+  button:disabled { opacity: 0.35; cursor: not-allowed; transform: none; }
+
+  .btn-secondary { background: var(--surface2); color: var(--text); border: 1px solid var(--border); }
+  .btn-secondary:hover { border-color: var(--border-hi); opacity: 1; }
+
+  /* Tabs */
+  .tabs {
+    display: flex;
+    gap: 4px;
+    margin-bottom: 18px;
+    background: var(--surface2);
+    border-radius: 8px;
+    padding: 4px;
+  }
+
+  .tab {
+    flex: 1;
+    background: none;
+    border: none;
+    border-radius: 6px;
+    padding: 8px 12px;
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    cursor: pointer;
+    transition: background 0.15s, color 0.15s;
+    font-weight: 400;
+  }
+  .tab:hover { color: var(--text); opacity: 1; }
+  .tab.active { background: var(--surface); color: var(--accent); }
+
+  .tab-panel { display: none; }
+  .tab-panel.active { display: block; }
+
+  /* Drawing canvas */
+  #draw-wrap {
+    position: relative;
+    border-radius: 10px;
+    overflow: hidden;
+    background: #000;
+    cursor: crosshair;
+    touch-action: none;
+    line-height: 0;
+  }
+
+  #draw-canvas {
+    display: block;
+    width: 100%;
+    aspect-ratio: 1;
+    background: #000;
+  }
+
+  .draw-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 12px;
+  }
+
+  .brush-sizes {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+  }
+
+  .bsize {
+    width: 28px; height: 28px;
+    border-radius: 50%;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: border-color 0.15s, background 0.15s;
+  }
+  .bsize:hover { border-color: var(--border-hi); }
+  .bsize.active { border-color: var(--accent); background: var(--accent-dim); }
+
+  .bsize-dot {
+    background: var(--text);
+    border-radius: 50%;
+  }
+
+  #dropzone {
+    border: 2px dashed var(--border);
+    border-radius: var(--radius);
+    padding: 48px 24px;
+    text-align: center;
+    cursor: pointer;
+    transition: border-color 0.2s, background 0.2s;
+    position: relative;
+  }
+  #dropzone:hover, #dropzone.dragover { border-color: var(--accent); background: var(--accent-dim); }
+  #dropzone input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+
+  .drop-icon { width: 40px; height: 40px; margin: 0 auto 14px; opacity: 0.4; }
+
+  .drop-text { font-size: 14px; color: var(--text-muted); line-height: 1.5; }
+  .drop-text strong { color: var(--text); font-weight: 600; }
+
+  #preview-section { display: none; }
+
+  .preview-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
+
+  .preview-panel { background: var(--surface2); border-radius: 8px; overflow: hidden; }
+
+  .preview-label {
+    font-family: 'DM Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    padding: 8px 12px 6px;
+  }
+
+  #preview-img { width: 100%; aspect-ratio: 1; object-fit: contain; display: block; background: #000; image-rendering: pixelated; }
+  #tensor-canvas { width: 100%; aspect-ratio: 1; display: block; background: #000; image-rendering: pixelated; }
+
+  .btn-row { display: flex; gap: 10px; margin-top: 16px; }
+
+  #result-section { display: none; }
+
+  .top-pred {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    margin-bottom: 20px;
+    padding: 20px;
+    background: var(--accent-dim);
+    border: 1px solid rgba(200,255,62,0.2);
+    border-radius: 10px;
+  }
+
+  .pred-emoji { font-size: 36px; line-height: 1; }
+  .pred-label { font-size: 22px; font-weight: 800; letter-spacing: -0.02em; color: var(--accent); }
+  .pred-conf { font-family: 'DM Mono', monospace; font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+
+  .bars { display: flex; flex-direction: column; gap: 7px; }
+
+  .bar-row { display: grid; grid-template-columns: 110px 1fr 44px; align-items: center; gap: 10px; }
+
+  .bar-name { font-size: 12px; color: var(--text-muted); text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .bar-name.top { color: var(--text); font-weight: 600; }
+
+  .bar-track { height: 6px; background: var(--surface2); border-radius: 3px; overflow: hidden; }
+
+  .bar-fill { height: 100%; background: var(--border-hi); border-radius: 3px; transition: width 0.6s cubic-bezier(0.16,1,0.3,1); }
+  .bar-fill.top { background: var(--accent); }
+
+  .bar-pct { font-family: 'DM Mono', monospace; font-size: 11px; color: var(--text-muted); text-align: right; }
+  .bar-pct.top { color: var(--accent); }
+
+  footer {
+    margin-top: 40px;
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    color: var(--text-muted);
+    text-align: center;
+    line-height: 1.8;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <p class="eyebrow">TensorFlow.js · Fashion MNIST</p>
+  <h1>Clasifica tu<br><span>prenda de ropa</span></h1>
+  <p class="subtitle">Inferencia 100% local en el navegador — sin servidor, sin ngrok.</p>
+</header>
+
+<!-- Model status -->
+<div class="card">
+  <p class="card-title">Estado del modelo</p>
+  <div class="status-bar">
+    <div class="dot loading" id="dot"></div>
+    <span id="status-text">Cargando modelo...</span>
+  </div>
+  <div id="error-msg" class="error-msg"></div>
+</div>
+
+<!-- Input card: tabs upload / dibujar -->
+<div class="card" id="upload-card">
+  <div class="tabs">
+    <button class="tab active" onclick="switchTab('upload')">📁 subir imagen</button>
+    <button class="tab" onclick="switchTab('draw')">✏️ dibujar</button>
+  </div>
+
+  <!-- Tab: subir imagen -->
+  <div class="tab-panel active" id="tab-upload">
+    <div id="dropzone">
+      <input type="file" accept="image/*" id="file-input" onchange="handleFile(event)">
+      <svg class="drop-icon" viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <rect x="4" y="8" width="32" height="24" rx="3" stroke="currentColor" stroke-width="1.5"/>
+        <circle cx="14" cy="17" r="3" stroke="currentColor" stroke-width="1.5"/>
+        <path d="M4 28l9-7 7 6 5-4 11 7" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+      </svg>
+      <p class="drop-text"><strong>Arrastra una imagen</strong> o haz clic para seleccionar<br>PNG, JPG — cualquier tamaño</p>
+    </div>
+  </div>
+
+  <!-- Tab: dibujar -->
+  <div class="tab-panel" id="tab-draw">
+    <div id="draw-wrap">
+      <canvas id="draw-canvas" width="280" height="280"></canvas>
+    </div>
+    <div class="draw-toolbar">
+      <div class="brush-sizes">
+        <div class="bsize active" data-size="14" onclick="setBrush(14)"><div class="bsize-dot" style="width:6px;height:6px"></div></div>
+        <div class="bsize" data-size="22" onclick="setBrush(22)"><div class="bsize-dot" style="width:10px;height:10px"></div></div>
+        <div class="bsize" data-size="32" onclick="setBrush(32)"><div class="bsize-dot" style="width:16px;height:16px"></div></div>
+      </div>
+      <button class="btn-secondary" style="padding:6px 14px;font-size:12px" onclick="clearDraw()">Borrar</button>
+      <button style="padding:6px 14px;font-size:12px;margin-left:auto" onclick="classifyDraw()" id="draw-predict-btn" disabled>Clasificar →</button>
+    </div>
+    <p style="font-family:'DM Mono',monospace;font-size:11px;color:var(--text-muted);margin-top:10px">
+      Dibuja una prenda sobre el fondo negro — trazo blanco
+    </p>
+  </div>
+</div>
+
+<!-- Preview -->
+<div class="card" id="preview-section">
+  <p class="card-title">Vista previa</p>
+  <div class="preview-grid">
+    <div class="preview-panel">
+      <p class="preview-label">Original</p>
+      <img id="preview-img" alt="preview">
+    </div>
+    <div class="preview-panel">
+      <p class="preview-label">28 × 28 entrada</p>
+      <canvas id="tensor-canvas" width="28" height="28"></canvas>
+    </div>
+  </div>
+  <div class="btn-row">
+    <button id="predict-btn" onclick="predict()" disabled>Clasificar →</button>
+    <button class="btn-secondary" onclick="resetImage()">Nueva imagen</button>
+  </div>
+</div>
+
+<!-- Results -->
+<div class="card" id="result-section">
+  <p class="card-title">Resultado</p>
+  <div class="top-pred">
+    <div class="pred-emoji" id="res-emoji">👗</div>
+    <div>
+      <div class="pred-label" id="res-label">—</div>
+      <div class="pred-conf" id="res-conf">—</div>
+    </div>
+  </div>
+  <div class="bars" id="bars-container"></div>
+</div>
+
+<footer>
+  Fashion MNIST · 10 categorías · Dense 784→50→50→10<br>
+  Inferencia 100% local en el navegador · TensorFlow.js graph-model
+</footer>
+
+<script>
+const LABELS = ['Camiseta/Top','Pantalón','Suéter','Vestido','Abrigo','Sandalia','Camisa','Zapatilla','Bolso','Botín'];
+const EMOJIS = ['👕','👖','🧥','👗','🧤','👡','👔','👟','👜','👢'];
+
+let model = null;
+
+const dot        = document.getElementById('dot');
+const statusText = document.getElementById('status-text');
+const errorMsg   = document.getElementById('error-msg');
+const predictBtn = document.getElementById('predict-btn');
+
+function setStatus(state, msg) { dot.className = 'dot ' + state; statusText.textContent = msg; }
+function showError(msg) { errorMsg.style.display = 'block'; errorMsg.textContent = msg; }
+function hideError() { errorMsg.style.display = 'none'; }
+
+// ── Auto-load model from same folder ──────────────────
+(async () => {
+  try {
+    model = await tf.loadGraphModel('./model.json');
+    setStatus('ready', 'Modelo listo · inferencia 100% local');
+  } catch (e) {
+    model = null;
+    setStatus('error', 'Error al cargar el modelo');
+    showError('No se pudo cargar model.json / group1-shard1of1.bin:\n' + e.message);
+  }
+})();
+
+// ── Tabs ──────────────────────────────────────────────
+function switchTab(tab) {
+  document.querySelectorAll('.tab').forEach((t,i) => t.classList.toggle('active', ['upload','draw'][i] === tab));
+  document.getElementById('tab-upload').classList.toggle('active', tab === 'upload');
+  document.getElementById('tab-draw').classList.toggle('active', tab === 'draw');
+}
+
+// ── Drawing canvas ─────────────────────────────────────
+const drawCanvas = document.getElementById('draw-canvas');
+const drawCtx    = drawCanvas.getContext('2d');
+let drawing = false;
+let brushSize = 14;
+let hasDraw = false;
+
+drawCtx.fillStyle = '#000';
+drawCtx.fillRect(0, 0, 280, 280);
+
+function setBrush(size) {
+  brushSize = size;
+  document.querySelectorAll('.bsize').forEach(el => el.classList.toggle('active', +el.dataset.size === size));
+}
+
+function getPos(e) {
+  const r = drawCanvas.getBoundingClientRect();
+  const scaleX = 280 / r.width;
+  const scaleY = 280 / r.height;
+  if (e.touches) {
+    return { x: (e.touches[0].clientX - r.left) * scaleX, y: (e.touches[0].clientY - r.top) * scaleY };
+  }
+  return { x: (e.clientX - r.left) * scaleX, y: (e.clientY - r.top) * scaleY };
+}
+
+function startDraw(e) {
+  e.preventDefault();
+  drawing = true;
+  const p = getPos(e);
+  drawCtx.beginPath();
+  drawCtx.moveTo(p.x, p.y);
+  drawCtx.strokeStyle = '#fff';
+  drawCtx.lineWidth = brushSize;
+  drawCtx.lineCap = 'round';
+  drawCtx.lineJoin = 'round';
+}
+
+function doDraw(e) {
+  e.preventDefault();
+  if (!drawing) return;
+  const p = getPos(e);
+  drawCtx.lineTo(p.x, p.y);
+  drawCtx.stroke();
+  hasDraw = true;
+  document.getElementById('draw-predict-btn').disabled = !model;
+}
+
+function endDraw(e) { e.preventDefault(); drawing = false; drawCtx.beginPath(); }
+
+drawCanvas.addEventListener('mousedown',  startDraw);
+drawCanvas.addEventListener('mousemove',  doDraw);
+drawCanvas.addEventListener('mouseup',    endDraw);
+drawCanvas.addEventListener('mouseleave', endDraw);
+drawCanvas.addEventListener('touchstart', startDraw, { passive: false });
+drawCanvas.addEventListener('touchmove',  doDraw,    { passive: false });
+drawCanvas.addEventListener('touchend',   endDraw,   { passive: false });
+
+function clearDraw() {
+  drawCtx.fillStyle = '#000';
+  drawCtx.fillRect(0, 0, 280, 280);
+  hasDraw = false;
+  document.getElementById('draw-predict-btn').disabled = true;
+}
+
+async function classifyDraw() {
+  if (!model || !hasDraw) return;
+  const off = document.createElement('canvas');
+  off.width = 28; off.height = 28;
+  off.getContext('2d').drawImage(drawCanvas, 0, 0, 28, 28);
+  await runPrediction(off);
+}
+
+// ── Upload file ────────────────────────────────────────
+const dropzone = document.getElementById('dropzone');
+dropzone.addEventListener('dragover', e => { e.preventDefault(); dropzone.classList.add('dragover'); });
+dropzone.addEventListener('dragleave', () => dropzone.classList.remove('dragover'));
+dropzone.addEventListener('drop', e => {
+  e.preventDefault();
+  dropzone.classList.remove('dragover');
+  const file = e.dataTransfer.files[0];
+  if (file && file.type.startsWith('image/')) processFile(file);
+});
+
+function handleFile(e) { if (e.target.files[0]) processFile(e.target.files[0]); }
+
+function processFile(file) {
+  const reader = new FileReader();
+  reader.onload = ev => {
+    const img = document.getElementById('preview-img');
+    img.src = ev.target.result;
+    img.onload = () => {
+      const ctx = document.getElementById('tensor-canvas').getContext('2d');
+      ctx.drawImage(img, 0, 0, 28, 28);
+      document.getElementById('preview-section').style.display = 'block';
+      document.getElementById('result-section').style.display = 'none';
+      document.getElementById('upload-card').style.display = 'none';
+      predictBtn.disabled = !model;
+    };
+  };
+  reader.readAsDataURL(file);
+}
+
+function resetImage() {
+  document.getElementById('upload-card').style.display = 'block';
+  document.getElementById('preview-section').style.display = 'none';
+  document.getElementById('result-section').style.display = 'none';
+  document.getElementById('file-input').value = '';
+}
+
+async function predict() {
+  const canvas = document.getElementById('tensor-canvas');
+  await runPrediction(canvas);
+}
+
+// ── Shared inference ───────────────────────────────────
+async function runPrediction(canvas28) {
+  if (!model) { showError('El modelo aún no está listo.'); return; }
+  predictBtn.disabled = true;
+  predictBtn.textContent = 'Clasificando...';
+  document.getElementById('draw-predict-btn').disabled = true;
+
+  const inputTensor = tf.tidy(() => {
+    let t = tf.browser.fromPixels(canvas28, 1);
+    t = t.toFloat().div(255.0);
+    return t.expandDims(0);
+  });
+
+  let outputTensor;
+  try {
+    outputTensor = model.execute({ 'keras_tensor': inputTensor });
+  } catch(e) {
+    outputTensor = model.predict(inputTensor);
+  }
+
+  const arr = Array.from(await outputTensor.squeeze().data());
+  inputTensor.dispose();
+  outputTensor.dispose();
+
+  const topIdx = arr.indexOf(Math.max(...arr));
+
+  document.getElementById('res-emoji').textContent = EMOJIS[topIdx];
+  document.getElementById('res-label').textContent = LABELS[topIdx];
+  document.getElementById('res-conf').textContent = (arr[topIdx] * 100).toFixed(1) + '% de confianza';
+
+  const sorted = arr.map((v,i) => ({v,i})).sort((a,b) => b.v - a.v);
+  const container = document.getElementById('bars-container');
+  container.innerHTML = '';
+  sorted.forEach(({v, i}) => {
+    const isTop = i === topIdx;
+    const row = document.createElement('div');
+    row.className = 'bar-row';
+    row.innerHTML = `
+      <span class="bar-name ${isTop?'top':''}">${LABELS[i]}</span>
+      <div class="bar-track"><div class="bar-fill ${isTop?'top':''}" style="width:0%" data-w="${(v*100).toFixed(1)}"></div></div>
+      <span class="bar-pct ${isTop?'top':''}">${(v*100).toFixed(1)}%</span>`;
+    container.appendChild(row);
+  });
+
+  document.getElementById('result-section').style.display = 'block';
+  requestAnimationFrame(() => {
+    document.querySelectorAll('.bar-fill').forEach(el => { el.style.width = el.dataset.w + '%'; });
+  });
+
+  predictBtn.textContent = 'Clasificar →';
+  predictBtn.disabled = false;
+  document.getElementById('draw-predict-btn').disabled = !hasDraw;
+}
+</script>
+</body>
+</html>
